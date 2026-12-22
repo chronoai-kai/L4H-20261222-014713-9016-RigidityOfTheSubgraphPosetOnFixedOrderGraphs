@@ -3,9 +3,11 @@
 #include <bit>
 #include <cstdint>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -14,7 +16,12 @@ using Class = std::uint16_t;
 constexpr Class unvisited = UINT16_MAX;
 using Tables = std::array<std::array<Mask, 256>, 4>;
 
-void census(int n) {
+struct Census {
+    std::vector<Class> orbit;
+    std::vector<Mask> reps;
+};
+
+Census census(int n) {
     std::vector<std::pair<int, int>> edges;
     std::vector index(n, std::vector<int>(n));
     for (int a = 0; a < n; ++a) {
@@ -107,8 +114,122 @@ void census(int n) {
         cells = refined;
         color = std::move(next);
     }
+    return {std::move(orbit), std::move(reps)};
 }
 
-int main() {
-    for (int n : {4, 5, 6, 7, 8}) census(n);
+Mask deleteVertex(Mask graph, int omitted) {
+    Mask deletion = 0;
+    int originalBit = 0;
+    int retainedBit = 0;
+    for (int u = 0; u < 8; ++u) {
+        for (int v = u + 1; v < 8; ++v, ++originalBit) {
+            if (u == omitted || v == omitted) continue;
+            deletion |= ((graph >> originalBit) & 1) << retainedBit;
+            ++retainedBit;
+        }
+    }
+    return deletion;
+}
+
+using Vertices = std::array<int, 8>;
+
+struct GraphModel {
+    std::array<Vertices, 8> edge{};
+
+    GraphModel() {
+        int bit = 0;
+        for (int u = 0; u < 8; ++u) {
+            for (int v = u + 1; v < 8; ++v) edge[u][v] = edge[v][u] = bit++;
+        }
+    }
+
+    bool adjacent(Mask mask, int u, int v) const {
+        return u != v && (mask & (Mask{1} << edge[u][v]));
+    }
+
+    Vertices degrees(Mask mask) const {
+        Vertices result{};
+        for (int u = 0; u < 8; ++u) {
+            for (int v = 0; v < 8; ++v) result[u] += adjacent(mask, u, v);
+        }
+        return result;
+    }
+
+    Mask extend(Mask base, int neighborhood) const {
+        Mask graph = 0;
+        int retainedBit = 0;
+        for (int u = 0; u < 7; ++u) {
+            for (int v = u + 1; v < 7; ++v, ++retainedBit) {
+                graph |= ((base >> retainedBit) & 1) << edge[u][v];
+            }
+            graph |= ((neighborhood >> u) & 1) << edge[u][7];
+        }
+        return graph;
+    }
+
+    bool match(Mask input, Mask canonical, const Vertices& inputDegree,
+               const Vertices& canonicalDegree, unsigned used, int u, Vertices& p) const {
+        if (u == 8) return true;
+        for (int v = 0; v < 8; ++v) {
+            if ((used & (1u << v)) != 0 || inputDegree[u] != canonicalDegree[v]) continue;
+            bool consistent = true;
+            for (int i = 0; i < u; ++i) {
+                if (adjacent(input, i, u) != adjacent(canonical, p[i], v)) {
+                    consistent = false;
+                    break;
+                }
+            }
+            if (!consistent) continue;
+            p[u] = v;
+            if (match(input, canonical, inputDegree, canonicalDegree, used | (1u << v), u + 1, p))
+                return true;
+        }
+        return false;
+    }
+};
+
+void writeWitnesses() {
+    const auto seven = census(7);
+    const auto eight = census(8);
+    std::ofstream reps("eight-representatives.tsv");
+    std::ofstream extensions("eight-extension-witnesses.tsv");
+    if (!reps || !extensions) throw std::runtime_error("Could not open certificate output");
+    const GraphModel model;
+    for (std::size_t i = 0; i < eight.reps.size(); ++i) {
+        Mask g = eight.reps[i];
+        reps << i << '\t' << g;
+        for (int j = 0; j < 8; ++j) reps << '\t' << seven.orbit[deleteVertex(g, j)];
+        reps << '\n';
+    }
+    std::size_t covered = 0;
+    for (std::size_t i = 0; i < seven.reps.size(); ++i) {
+        for (int neighborhood = 0; neighborhood < 128; ++neighborhood) {
+            const Mask input = model.extend(seven.reps[i], neighborhood);
+            const Class target = eight.orbit[input];
+            const Mask canonical = eight.reps.at(target);
+            Vertices p;
+            if (!model.match(input, canonical, model.degrees(input), model.degrees(canonical), 0, 0, p))
+                throw std::runtime_error("No permutation witness for extension");
+            extensions << i << '\t' << seven.reps[i] << '\t' << neighborhood << '\t'
+                << input << '\t' << target << '\t' << canonical;
+            for (int v : p) extensions << '\t' << v;
+            extensions << '\n';
+            ++covered;
+        }
+    }
+    if (!reps || !extensions) throw std::runtime_error("Certificate output failed");
+    std::cout << "Extension witnesses: " << covered << '\n';
+}
+
+int main(int argc, char** argv) {
+    if (argc == 1) {
+        for (int n : {4, 5, 6, 7, 8}) census(n);
+        return EXIT_SUCCESS;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--witnesses") {
+        writeWitnesses();
+        return EXIT_SUCCESS;
+    }
+    std::cerr << "Usage: graph-poset-eight [--witnesses]\n";
+    return EXIT_FAILURE;
 }
