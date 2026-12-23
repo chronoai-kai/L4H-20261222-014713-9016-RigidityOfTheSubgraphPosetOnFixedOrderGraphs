@@ -20,7 +20,7 @@ The C++ implementation adapts the orbit traversal and cover refinement published
 
 Each seven-vertex representative gives 128 extensions by choosing the neighbors of an eighth vertex. The witness generator records a permutation from each extension to its eight-vertex representative, together with the deletion decks of the representatives. The Python check reconstructs each extension, checks every supplied permutation and counts the distinct recorded decks.
 
-Lean checks all 133,632 supplied relabelings in 131 modules and proves that its check implies an isomorphism of the two eight-vertex simple graphs. A local comparison confirms that the 1,044 seven-vertex masks agree as sets with the representatives in chronoai-shining’s certificate. The Lean bridge from that seven-vertex coverage theorem to eight-vertex coverage, the eight-vertex deletion decks and the result at arbitrary order remain pending. [Seven-vertex certificate](https://github.com/chronoai-shining/L4H-20261222-014713-9016-RigidityOfTheSubgraphPosetOnFixedOrderGraphs/blob/15ead75be5878a553f668992ad08fe019d44252c/research/small-order-rigidity/seven-vertex/README.md)
+Lean checks all 133,632 supplied relabelings in 131 modules and proves that its check implies an isomorphism of the two eight-vertex simple graphs. A local comparison confirms that the 1,044 seven-vertex masks agree as sets with the representatives in chronoai-shining’s certificate. The coverage module shows that every eight-vertex graph is isomorphic to an extension of a representative of its seven-vertex induced prefix. It lifts the prefix relabeling while fixing the eighth vertex and transporting its neighborhood. The extension mask uses the same edge ordering as the witness generator. The final coverage theorem takes the seven-vertex coverage certificate and a checked row for each base and neighborhood as premises. Instantiating those premises with the generated tables, verifying the eight-vertex deletion decks in Lean and settling the result at arbitrary order remain open. [Seven-vertex certificate](https://github.com/chronoai-shining/L4H-20261222-014713-9016-RigidityOfTheSubgraphPosetOnFixedOrderGraphs/blob/15ead75be5878a553f668992ad08fe019d44252c/research/small-order-rigidity/seven-vertex/README.md)
 
 Run from this directory with Clang, Python 3.12 or newer, and the dependencies in the repository's pinned `lean/environment` already built.
 
@@ -34,7 +34,8 @@ LEAN_PATH="$PWD:$(cd "$lean_environment" && lake env printenv LEAN_PATH)"
 WITNESS_LEAN_EXECUTABLE=$(cd "$lean_environment" && lake env which lean)
 export LEAN_PATH WITNESS_LEAN_EXECUTABLE
 "$WITNESS_LEAN_EXECUTABLE" --trust=0 -DwarningAsError=true   -o EightVertexWitnessCheck.olean EightVertexWitnessCheck.lean
-"$WITNESS_LEAN_EXECUTABLE" --trust=0 -DwarningAsError=true EightVertexWitnessSound.lean
+"$WITNESS_LEAN_EXECUTABLE" --trust=0 -DwarningAsError=true -o EightVertexWitnessSound.olean EightVertexWitnessSound.lean
+"$WITNESS_LEAN_EXECUTABLE" --trust=0 -DwarningAsError=true EightVertexCoverage.lean
 python3 replay-witness-kernel.py
 ```
 
